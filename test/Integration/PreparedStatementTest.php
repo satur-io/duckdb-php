@@ -188,6 +188,24 @@ class PreparedStatementTest extends TestCase
         $this->assertEquals($expectedResult, $arrayResult);
     }
 
+    public function testPreparedStatementTimestampTzNs(): void
+    {
+        $this->db->query("SET TimeZone = 'UTC';");
+        $this->db->query('CREATE TABLE test_timestamp_tz_ns (i INTEGER, t TIMESTAMPTZ_NS);');
+        $this->db->query("INSERT INTO test_timestamp_tz_ns VALUES (3, '2024-12-31 03:50:20.562010001+00'), (5, '2024-12-31 03:50:20.56201+00'), (3, null);");
+
+        $timestamp = new Timestamp(
+            new Date(2024, 12, 31),
+            new Time(3, 50, 20, nanoseconds: 562010001, isTimeZoned: true),
+        );
+
+        $preparedStatement = $this->db->preparedStatement('SELECT * FROM test_timestamp_tz_ns WHERE t = ?');
+        $preparedStatement->bindParam(1, $timestamp, Type::DUCKDB_TYPE_TIMESTAMP_TZ_NS);
+        $result = $preparedStatement->execute();
+
+        $this->assertEquals([[3, $timestamp]], iterator_to_array($result->rows()));
+    }
+
     public function testPreparedStatementBlob(): void
     {
         $this->db->query('CREATE TABLE test_blob (i INTEGER, b BLOB);');

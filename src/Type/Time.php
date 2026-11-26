@@ -55,6 +55,14 @@ class Time implements JsonSerializable
         return $this;
     }
 
+    /**
+     * TIME_TZ offset from UTC, in seconds.
+     */
+    public function getOffset(): int
+    {
+        return $this->offset;
+    }
+
     public function getMicroseconds(): int
     {
         return intdiv($this->nanoseconds, 1000);

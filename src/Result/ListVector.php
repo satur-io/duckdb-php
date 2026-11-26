@@ -22,37 +22,25 @@ class ListVector implements NestedTypeVector
             $this->ffi->vectorGetData($this->vector),
         );
 
-        $totalItems = 0;
-        for ($i = 0; $i < $this->rows; ++$i) {
-            $totalItems += $listEntry[$i]->length;
-        }
-
+        // Entries of NULL lists are uninitialised, so size the child from DuckDB, not from the entries.
         $vector = new Vector(
             $this->ffi,
             $this->ffi->listVectorGetChild($this->vector),
-            $totalItems,
+            $this->ffi->listVectorGetSize($this->vector),
             null,
         );
 
-        $validity = $vector->getValidity();
-        $data = $vector->getDataGenerator();
+        $childValidity = $vector->getValidity();
+        $values = [];
+        foreach ($vector->getDataGenerator() as $childIndex => $value) {
+            $values[] = $this->rowIsValid($childValidity, $childIndex) ? $value : null;
+        }
 
+        $validity = $this->ffi->vectorGetValidity($this->vector);
         for ($i = 0; $i < $this->rows; ++$i) {
-            $offset = $listEntry[$i]->offset;
-            $length = $listEntry[$i]->length;
-
-            $child = [];
-            for ($childIndex = $offset; $childIndex < $offset + $length; ++$childIndex) {
-                $currentData = $data->current();
-                if ($this->rowIsValid($validity, $childIndex)) {
-                    $child[] = $currentData;
-                } else {
-                    $child[] = null;
-                }
-                $data->next();
-            }
-
-            $this->children[] = $child;
+            $this->children[] = $this->rowIsValid($validity, $i)
+                ? array_slice($values, $listEntry[$i]->offset, $listEntry[$i]->length)
+                : [];
         }
     }
 

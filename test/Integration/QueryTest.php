@@ -382,6 +382,74 @@ class QueryTest extends TestCase
         $this->assertEquals($expectedValues, $row);
     }
 
+    #[Group('timestamp')]
+    public function testNanosecondTimestampInfinity(): void
+    {
+        $result = $this->db->query("SELECT TIMESTAMP_NS 'infinity', TIMESTAMP_NS '-infinity', TIMESTAMPTZ_NS 'infinity', TIMESTAMPTZ_NS '-infinity';");
+
+        $this->assertEquals(
+            [new Timestamp(infinity: 1), new Timestamp(infinity: -1), new Timestamp(infinity: 1), new Timestamp(infinity: -1)],
+            $result->rows()->current(),
+        );
+    }
+
+    public function testListsWithNullRowsAcrossQueries(): void
+    {
+        // Entries of NULL lists are uninitialised; reading them used to crash once memory was reused.
+        $this->db->query('CREATE TABLE t AS SELECT * FROM test_all_types()');
+
+        for ($i = 0; $i < 3; ++$i) {
+            $this->db->query('SELECT large_enum FROM t')->rows()->current();
+            $rows = iterator_to_array($this->db->query('SELECT int_array, map FROM t')->rows());
+
+            $this->assertEquals([[[], []], [[42, 999, null, null, -42], ['key1' => '🦆🦆🦆🦆🦆🦆', 'key2' => 'goose']], [[], []]], $rows);
+        }
+
+        $rows = iterator_to_array($this->db->query('SELECT * FROM (VALUES ([1, 2]), (NULL), ([3]), ([])) v(l)')->rows());
+        $this->assertEquals([[[1, 2]], [[]], [[3]], [[]]], $rows);
+    }
+
+    public function testVariantColumnSuggestsCast(): void
+    {
+        $this->expectException(\Saturio\DuckDB\Exception\UnsupportedTypeException::class);
+        $this->expectExceptionMessage('col::VARCHAR');
+
+        $this->db->query('SELECT 1::VARIANT AS v;')->rows()->current();
+    }
+
+    #[Group('primitives')]
+    #[Group('timestamp')]
+    public function testTimestampTzNsSelect(): void
+    {
+        $previousTimezone = date_default_timezone_get();
+        date_default_timezone_set('Europe/Berlin');
+
+        try {
+            $expectedValues = [new Timestamp(
+                new Date(1992, 9, 20),
+                new Time(11, 30, 0, nanoseconds: 123456789, isTimeZoned: true)
+            )];
+            $this->db->query("SET TimeZone = 'UTC';");
+            $result = $this->db->query("SELECT TIMESTAMPTZ_NS '1992-09-20 11:30:00.123456789';");
+
+            $row = $result->rows()->current();
+            $this->assertEquals($expectedValues, $row);
+            $this->assertEquals(new DateTime('1992-09-20 13:30:00.123456'), $row[0]->toDateTime());
+        } finally {
+            date_default_timezone_set($previousTimezone);
+        }
+
+        $expectedValues = [new Timestamp(
+            new Date(1992, 9, 20),
+            new Time(12, 30, 0, nanoseconds: 123456789, isTimeZoned: true)
+        )];
+        $this->db->query("SET TimeZone = 'Etc/GMT+1';");
+        $result = $this->db->query("SELECT TIMESTAMPTZ_NS '1992-09-20 11:30:00.123456789';");
+
+        $row = $result->rows()->current();
+        $this->assertEquals($expectedValues, $row);
+    }
+
     #[Group('primitives')]
     #[Group('timestamp')]
     public function testTimestampTzSelect(): void

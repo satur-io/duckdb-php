@@ -51,7 +51,7 @@ class CastedPreparedStatementTest extends TestCase
     private function createTableAndInsert(string $tableName, string $type, ...$values): void
     {
         $formatValue = fn ($v) => match (true) {
-            is_a($v, LongInteger::class) => "($v)",
+            $v instanceof LongInteger => "($v)",
             is_string($v), is_object($v) => "('$v')",
             is_null($v) => '(null)',
             default => "($v)",

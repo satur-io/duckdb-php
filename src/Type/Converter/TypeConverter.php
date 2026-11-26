@@ -6,6 +6,7 @@ namespace Saturio\DuckDB\Type\Converter;
 
 use DateMalformedStringException;
 use DateTime;
+use DateTimeZone;
 use FFI;
 use Saturio\DuckDB\Exception\BigNumbersNotSupportedException;
 use Saturio\DuckDB\Exception\InvalidTimeException;
@@ -167,21 +168,37 @@ class TypeConverter
     /**
      * @throws InvalidTimeException|DateMalformedStringException
      */
-    public function getTimestampFromDuckDBTimestampNs(NativeCData $timestamp): Timestamp
+    public function getTimestampFromDuckDBTimestampNs(NativeCData $timestamp, bool $timezoned = false): Timestamp
     {
-        $datetime = new DateTime(self::UNIX_EPOCH);
+        if (PHP_INT_MAX === $timestamp->nanos) {
+            return new Timestamp(infinity: 1);
+        }
+
+        if (-PHP_INT_MAX === $timestamp->nanos) {
+            return new Timestamp(infinity: -1);
+        }
+
+        $datetime = new DateTime(self::UNIX_EPOCH, $timezoned ? new DateTimeZone('UTC') : null);
         $nanoseconds = $timestamp->nanos;
         $milliseconds = intval($nanoseconds / 1000000);
         $nanosecondsReminder = $nanoseconds % 1000000000;
 
         if (strlen((string) abs($milliseconds)) >= 14) {
             // \DateTime does not support a modify string with a number > 14 digits
-            $this->modifyTimestampInBatches($timestamp, $datetime, $milliseconds, 'milliseconds');
+            $this->modifyTimestampInBatches($datetime, $milliseconds, 'milliseconds');
         } else {
             $datetime->modify(sprintf('%+d milliseconds', $milliseconds));
         }
 
-        return Timestamp::fromDateTime($datetime, TimePrecision::NANOSECONDS, $nanosecondsReminder);
+        return Timestamp::fromDateTime($datetime, TimePrecision::NANOSECONDS, $nanosecondsReminder, isTimeZoned: $timezoned);
+    }
+
+    /**
+     * @throws InvalidTimeException|DateMalformedStringException
+     */
+    public function getTimestampFromDuckDBTimestampTzNs(NativeCData $timestamp): Timestamp
+    {
+        return $this->getTimestampFromDuckDBTimestampNs($timestamp, timezoned: true);
     }
 
     /**

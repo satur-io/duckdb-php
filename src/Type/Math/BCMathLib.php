@@ -43,7 +43,7 @@ class BCMathLib extends AbstractMathLib
 
     public function divmod(string $x, string $y): array
     {
-        if (PHP_VERSION_ID < 804000) {
+        if (PHP_VERSION_ID < 80400) {
             return [
                 bcdiv($x, $y),
                 bcmod($x, $y),
