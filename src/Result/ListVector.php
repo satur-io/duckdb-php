@@ -10,7 +10,7 @@ use Saturio\DuckDB\Native\FFI\CData as NativeCData;
 class ListVector implements NestedTypeVector
 {
     use ValidityTrait;
-    private array $children;
+    private array $children = [];
 
     public function __construct(
         private readonly DuckDB $ffi,
@@ -22,9 +22,15 @@ class ListVector implements NestedTypeVector
             $this->ffi->vectorGetData($this->vector),
         );
 
+        // DuckDB leaves the list entry of a NULL row uninitialised, so its
+        // offset and length must never be read.
+        $listValidity = $this->ffi->vectorGetValidity($this->vector);
+
         $totalItems = 0;
         for ($i = 0; $i < $this->rows; ++$i) {
-            $totalItems += $listEntry[$i]->length;
+            if ($this->rowIsValid($listValidity, $i)) {
+                $totalItems += $listEntry[$i]->length;
+            }
         }
 
         $vector = new Vector(
@@ -38,6 +44,11 @@ class ListVector implements NestedTypeVector
         $data = $vector->getDataGenerator();
 
         for ($i = 0; $i < $this->rows; ++$i) {
+            if (!$this->rowIsValid($listValidity, $i)) {
+                $this->children[] = null;
+                continue;
+            }
+
             $offset = $listEntry[$i]->offset;
             $length = $listEntry[$i]->length;
 
@@ -56,8 +67,12 @@ class ListVector implements NestedTypeVector
         }
     }
 
-    public function getChildren(int $rowIndex): array
+    public function getChildren(int $rowIndex): ?array
     {
-        return $this->children[$rowIndex] ?? [];
+        if (!array_key_exists($rowIndex, $this->children)) {
+            return [];
+        }
+
+        return $this->children[$rowIndex];
     }
 }

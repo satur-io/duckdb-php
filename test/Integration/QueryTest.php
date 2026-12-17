@@ -695,6 +695,39 @@ class QueryTest extends TestCase
     }
 
     #[Group('nested')]
+    public function testMultirowListWithNulls(): void
+    {
+        $expectedValues = [[[1, 2]], [null], [[3]], [null], [[]]];
+        $this->db->query('CREATE TABLE nullable_lists(id INTEGER, list INTEGER[] NULL)');
+        $this->db->query('INSERT INTO nullable_lists VALUES (1, [1, 2]), (2, NULL), (3, [3]), (4, NULL), (5, [])');
+
+        $result = $this->db->query('SELECT list FROM nullable_lists ORDER BY id');
+
+        $this->assertEquals($expectedValues, iterator_to_array($result->rows()));
+    }
+
+    #[Group('nested')]
+    public function testNullListFromEmptyAggregate(): void
+    {
+        // The list entry of a NULL row is uninitialised memory in DuckDB. Reading
+        // its offset/length returned garbage lists or crashed in FFI.
+        for ($i = 0; $i < 200; ++$i) {
+            $result = $this->db->query('SELECT COUNT(*) AS n, flatten(list(DISTINCT [x])) AS shown FROM range(10) t(x) WHERE x > 100');
+
+            $this->assertSame([['n' => 0, 'shown' => null]], iterator_to_array($result->rows(columnNameAsKey: true)));
+        }
+    }
+
+    #[Group('nested')]
+    public function testMultirowMapWithNulls(): void
+    {
+        $expectedValues = [[[1 => 'a']], [null], [[2 => 'b', 3 => 'c']]];
+        $result = $this->db->query("SELECT m FROM (VALUES (1, MAP([1], ['a'])), (2, NULL::MAP(INTEGER, VARCHAR)), (3, MAP([2, 3], ['b', 'c']))) t(id, m) ORDER BY id");
+
+        $this->assertEquals($expectedValues, iterator_to_array($result->rows()));
+    }
+
+    #[Group('nested')]
     public function testMultirowArray(): void
     {
         $expectedValues = [0 => [['duck', 'goose', 'heron']], 1 => [['duck2', 'goose2', 'heron2']]];
