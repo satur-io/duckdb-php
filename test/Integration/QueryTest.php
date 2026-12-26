@@ -764,6 +764,19 @@ class QueryTest extends TestCase
         );
     }
 
+    public function testBigIntRowsAndVectorsAcrossChunks(): void
+    {
+        $sql = 'SELECT i::BIGINT FROM range(5000) t(i)';
+        $expected = range(0, 4999);
+
+        $rows = iterator_to_array($this->db->query($sql)->rows());
+        $this->assertSame($expected, array_column($rows, 0));
+
+        $chunks = iterator_to_array($this->db->query($sql)->vectorChunk());
+        $this->assertGreaterThan(1, count($chunks));
+        $this->assertSame($expected, array_merge(...array_column($chunks, 0)));
+    }
+
     public function testSubsequentCallsWithDifferentColumnNumbers(): void
     {
         $expectedColumnNames = ['column1', 'column2'];
