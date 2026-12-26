@@ -750,6 +750,33 @@ class QueryTest extends TestCase
         $this->assertEquals($expectedValues, iterator_to_array($result->columnNames()));
     }
 
+    public function testScalarValuesInRowsAndVectors(): void
+    {
+        $sql = 'SELECT i::BOOLEAN, i::INTEGER, -i, i::DOUBLE, IF(i = 0, NULL, i) FROM range(2) t(i)';
+
+        $this->assertSame(
+            [[false, 0, 0, 0.0, null], [true, 1, -1, 1.0, 1]],
+            iterator_to_array($this->db->query($sql)->rows())
+        );
+        $this->assertSame(
+            [[false, true], [0, 1], [0, -1], [0.0, 1.0], [null, 1]],
+            $this->db->query($sql)->vectorChunk()->current()
+        );
+    }
+
+    public function testBigIntRowsAndVectorsAcrossChunks(): void
+    {
+        $sql = 'SELECT i::BIGINT FROM range(5000) t(i)';
+        $expected = range(0, 4999);
+
+        $rows = iterator_to_array($this->db->query($sql)->rows());
+        $this->assertSame($expected, array_column($rows, 0));
+
+        $chunks = iterator_to_array($this->db->query($sql)->vectorChunk());
+        $this->assertGreaterThan(1, count($chunks));
+        $this->assertSame($expected, array_merge(...array_column($chunks, 0)));
+    }
+
     public function testSubsequentCallsWithDifferentColumnNumbers(): void
     {
         $expectedColumnNames = ['column1', 'column2'];
