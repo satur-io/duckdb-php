@@ -10,13 +10,18 @@ trait ValidityTrait
 {
     protected function rowIsValid(?NativeCData $validity, int $index): bool
     {
-        return null === $validity || $this->ffi->validityRowIsValid($validity, $index);
-        // Supposed to be faster, but it doesn't
-        // return $this->newValid($validity, $index);
+        if (null === $validity) {
+            return true;
+        }
+
+        return 8 === PHP_INT_SIZE
+            ? $this->newValid($validity, $index)
+            : $this->ffi->validityRowIsValid($validity, $index);
     }
 
     protected function newValid(?NativeCData $validity, int $index): bool
     {
-        return null === $validity || ($validity[intval($index / 64)] & (1 << $index % 64)) !== 0;
+        // Each 64-bit word holds one validity bit per row.
+        return null === $validity || 0 !== ($validity[$index >> 6] & (1 << ($index & 63)));
     }
 }
