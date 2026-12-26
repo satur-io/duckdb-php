@@ -742,6 +742,17 @@ class QueryTest extends TestCase
         $this->assertEquals($expectedValues, $result->rows()->current());
     }
 
+    public function testNamedRowsAcrossChunks(): void
+    {
+        $sql = 'SELECT i AS id, i + 1 AS id, i AS "0" FROM range(4097) t(i)';
+        $rows = iterator_to_array($this->db->query($sql)->rows(columnNameAsKey: true));
+
+        $this->assertCount(4097, $rows);
+        $this->assertSame(['id' => 1, 0 => 0], $rows[0]);
+        $this->assertSame(['id' => 4097, 0 => 4096], $rows[4096]);
+        $this->assertSame([0, 1, 0], $this->db->query($sql)->rows()->current());
+    }
+
     public function testColumnNames(): void
     {
         $expectedValues = ['column1', 'column2', 'column3'];
