@@ -19,6 +19,7 @@ class Vector
 {
     use ValidityTrait;
     private TypeC $type;
+    private bool $readDirectly = false;
     private NativeCData $typedData;
     private NativeCData $logicalType;
     private ?NativeCData $validity;
@@ -57,6 +58,15 @@ class Vector
         };
 
         $this->validity = $this->getValidity();
+        // Subclasses can override getTypedData().
+        $this->readDirectly = self::class === static::class && null === $this->validity && match ($this->type) {
+            TypeC::DUCKDB_TYPE_BOOLEAN,
+            TypeC::DUCKDB_TYPE_TINYINT, TypeC::DUCKDB_TYPE_UTINYINT,
+            TypeC::DUCKDB_TYPE_SMALLINT, TypeC::DUCKDB_TYPE_USMALLINT,
+            TypeC::DUCKDB_TYPE_INTEGER, TypeC::DUCKDB_TYPE_UINTEGER,
+            TypeC::DUCKDB_TYPE_BIGINT, TypeC::DUCKDB_TYPE_FLOAT, TypeC::DUCKDB_TYPE_DOUBLE => true,
+            default => false,
+        };
 
         if (TypeC::DUCKDB_TYPE_DECIMAL === $this->type) {
             $this->numericConverter = new NumericConverter($this->ffi);
@@ -72,7 +82,12 @@ class Vector
      */
     public function getDataGenerator(): iterable
     {
-        if ($this->isNestedType()) {
+        if ($this->readDirectly) {
+            $data = $this->typedData;
+            for ($rowIndex = 0; $rowIndex < $this->rows; ++$rowIndex) {
+                yield $data[$rowIndex];
+            }
+        } elseif ($this->isNestedType()) {
             for ($rowIndex = 0; $rowIndex < $this->rows; ++$rowIndex) {
                 yield $this->nestedTypeVector->getChildren($rowIndex);
             }
@@ -91,6 +106,15 @@ class Vector
     public function getBatchRows(): array
     {
         $rows = [];
+        if ($this->readDirectly) {
+            $data = $this->typedData;
+            for ($i = 0; $i < $this->rows; ++$i) {
+                $rows[] = $data[$i];
+            }
+
+            return $rows;
+        }
+
         for ($i = 0; $i < $this->rows; ++$i) {
             $rows[] = $this->getTypedData($i);
         }
