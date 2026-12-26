@@ -51,6 +51,7 @@ class ResultSet
      */
     public function rows(bool $columnNameAsKey = false): Iterator
     {
+        $columnKeys = [];
         /** @var DataChunk $chunk */
         foreach ($this->chunks() as $chunk) {
             $rowCount = $chunk->rowCount();
@@ -58,12 +59,13 @@ class ResultSet
             $dataGenerators = [];
 
             for ($columnIndex = 0; $columnIndex < $this->columnCount; ++$columnIndex) {
+                $columnKeys[$columnIndex] ??= $columnNameAsKey ? $this->columnName($columnIndex) : $columnIndex;
                 $column = $chunk->getVector($columnIndex, rows: $rowCount);
                 $dataGenerators[] = $column->getDataGenerator();
             }
             for ($rowIndex = 0; $rowIndex < $rowCount; ++$rowIndex) {
                 foreach ($dataGenerators as $id => $dataGenerator) {
-                    $rowData[$columnNameAsKey ? $this->columnName($id) : $id] = $dataGenerator->current();
+                    $rowData[$columnKeys[$id]] = $dataGenerator->current();
                     $dataGenerator->next();
                 }
                 yield $rowData ?? null;
