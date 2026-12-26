@@ -563,6 +563,22 @@ class QueryTest extends TestCase
     }
 
     #[Group('primitives')]
+    public function testUUIDBitPatterns(): void
+    {
+        $values = [
+            '00000000-0000-0000-0000-000000000000',
+            '7fffffff-ffff-ffff-ffff-ffffffffffff',
+            '80000000-0000-0000-0000-000000000000',
+            'ffffffff-ffff-ffff-ffff-ffffffffffff',
+        ];
+
+        foreach ($values as $value) {
+            $row = $this->db->query("SELECT '$value'::UUID")->rows()->current();
+            $this->assertEquals(new UUID($value), $row[0]);
+        }
+    }
+
+    #[Group('primitives')]
     #[Group('string')]
     public function testSimpleStringSelect(): void
     {

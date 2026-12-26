@@ -272,6 +272,22 @@ class TypeConverter
     {
         $this->checkMath();
 
+        if (8 === PHP_INT_SIZE) {
+            // DuckDB toggles bit 127 when storing a UUID. Both halves are
+            // exposed as signed PHP integers, so mask after shifting.
+            $upper = $data->upper ^ PHP_INT_MIN;
+            $lower = $data->lower;
+
+            return new UUID(sprintf(
+                '%08x-%04x-%04x-%04x-%012x',
+                ($upper >> 32) & 0xffffffff,
+                ($upper >> 16) & 0xffff,
+                $upper & 0xffff,
+                ($lower >> 48) & 0xffff,
+                $lower & 0xffffffffffff,
+            ));
+        }
+
         $hugeintString = $this->getHugeIntFromUUID($data, true);
 
         return UUID::fromHugeint($hugeintString, $this->math);
