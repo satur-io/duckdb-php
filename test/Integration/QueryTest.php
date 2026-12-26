@@ -24,6 +24,17 @@ class QueryTest extends TestCase
         $this->db = DuckDB::create();
     }
 
+    public function testNullsAcrossValidityWords(): void
+    {
+        $result = $this->db->query('SELECT IF(i IN (0, 63, 64, 126, 129), NULL, i) FROM range(130) t(i)');
+        $expected = range(0, 129);
+        foreach ([0, 63, 64, 126, 129] as $index) {
+            $expected[$index] = null;
+        }
+
+        $this->assertSame($expected, array_column(iterator_to_array($result->rows()), 0));
+    }
+
     public function testSyntaxError(): void
     {
         $this->expectException(QueryException::class);
